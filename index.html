@@ -1,0 +1,782 @@
+<!DOCTYPE html>
+<html lang="ru">
+
+<head>
+    <meta charset="UTF-8">
+    <title>Tetris RL — Бот и ручная игра</title>
+    <script src="tf.min.js"></script>
+    <style>
+        body {
+            margin: 0;
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            background: #12141d;
+            color: #e2e8f0;
+            font-family: system-ui, -apple-system, sans-serif;
+            user-select: none;
+        }
+
+        .app {
+            display: flex;
+            gap: 24px;
+            background: #1e2230;
+            padding: 24px;
+            border-radius: 16px;
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.4);
+        }
+
+        canvas {
+            background: #0d0f17;
+            border: 2px solid #334155;
+            border-radius: 8px;
+        }
+
+        .panel {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            width: 220px;
+        }
+
+        .mode-switch {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 6px;
+            background: #151823;
+            padding: 6px;
+            border-radius: 10px;
+            border: 1px solid #2a3042;
+        }
+
+        .mode-btn {
+            padding: 8px 6px;
+            font-size: 13px;
+            background: transparent;
+            color: #94a3b8;
+            border-radius: 6px;
+        }
+
+        .mode-btn.active {
+            background: #3b82f6;
+            color: #fff;
+        }
+
+        .card {
+            background: #151823;
+            padding: 12px 14px;
+            border-radius: 10px;
+            border: 1px solid #2a3042;
+        }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+        }
+
+        .label {
+            font-size: 11px;
+            color: #94a3b8;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .value {
+            font-size: 22px;
+            font-weight: 700;
+            margin-top: 2px;
+            color: #38bdf8;
+        }
+
+        button {
+            padding: 11px;
+            border: none;
+            border-radius: 8px;
+            background: #3b82f6;
+            color: white;
+            font-weight: 600;
+            font-size: 14px;
+            cursor: pointer;
+            transition: background 0.15s, transform 0.05s;
+        }
+
+        button:hover {
+            background: #2563eb;
+        }
+
+        button:active {
+            transform: scale(0.97);
+        }
+
+        .controls {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 6px;
+        }
+
+        .ctrl-btn {
+            background: #283044;
+            padding: 12px 0;
+            font-size: 16px;
+        }
+
+        .ctrl-btn:hover {
+            background: #37415c;
+        }
+
+        .ctrl-drop {
+            grid-column: span 3;
+            background: #0ea5e9;
+            font-size: 14px;
+        }
+
+        .ctrl-drop:hover {
+            background: #0284c7;
+        }
+
+        .speed-row {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            font-size: 12px;
+            color: #cbd5e1;
+        }
+
+        input[type="range"] {
+            width: 100%;
+            accent-color: #38bdf8;
+        }
+
+        .status {
+            font-size: 13px;
+            color: #4ade80;
+            min-height: 18px;
+            text-align: center;
+        }
+
+        .hint {
+            font-size: 11px;
+            color: #64748b;
+            text-align: center;
+            line-height: 1.4;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="app">
+        <canvas id="board" width="300" height="600"></canvas>
+        <div class="panel">
+            <div class="mode-switch">
+                <button class="mode-btn active" id="mode-bot">Играет бот</button>
+                <button class="mode-btn" id="mode-human">Играю я</button>
+            </div>
+
+            <div class="stats-grid">
+                <div class="card">
+                    <div class="label">Линии</div>
+                    <div class="value" id="lines">0</div>
+                </div>
+                <div class="card">
+                    <div class="label">Очки</div>
+                    <div class="value" id="score" style="color: #fbbf24;">0</div>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="label">Фигур поставлено</div>
+                <div class="value" id="pieces" style="color: #a78bfa;">0</div>
+            </div>
+
+            <div class="card speed-row" id="speed-box">
+                <label for="speed">Скорость бота</label>
+                <input type="range" id="speed" min="1" max="150" value="35">
+                <span id="speed-val">35 мс / кадр</span>
+            </div>
+
+            <div class="card" id="manual-controls" style="display: none;">
+                <div class="label" style="margin-bottom: 8px; text-align: center;">Управление</div>
+                <div class="controls">
+                    <button class="ctrl-btn" id="btn-left" title="Влево (←)">◀</button>
+                    <button class="ctrl-btn" id="btn-rotate" title="Поворот (↑)">↻</button>
+                    <button class="ctrl-btn" id="btn-right" title="Вправо (→)">▶</button>
+                    <button class="ctrl-btn" id="btn-down" title="Ускорить вниз (↓)" style="grid-column: span 3;">▼
+                        Вниз</button>
+                    <button class="ctrl-btn ctrl-drop" id="btn-drop" title="Сбросить (Пробел)">⤓ Сброс</button>
+                </div>
+                <div class="hint" style="margin-top: 8px;">Клавиатура: ← → ↑ ↓ и Пробел</div>
+            </div>
+
+            <button id="restart-btn">Новая игра</button>
+            <div class="status" id="status">Загрузка модели...</div>
+        </div>
+    </div>
+
+    <script type="module">
+        import { TetrisEnv } from './env.js';
+
+        const canvas = document.getElementById('board');
+        const ctx = canvas.getContext('2d');
+        const CELL = 30;
+        const PALETTE = [
+            '#0d0f17', '#06b6d4', '#eab308', '#a855f7',
+            '#22c55e', '#ef4444', '#3b82f6', '#f97316'
+        ];
+        const COLOR_MAP = { I: 1, O: 2, T: 3, S: 4, Z: 5, J: 6, L: 7 };
+        const LINE_POINTS = { 0: 0, 1: 100, 2: 300, 3: 500, 4: 800 };
+
+        const linesEl = document.getElementById('lines');
+        const scoreEl = document.getElementById('score');
+        const piecesEl = document.getElementById('pieces');
+        const statusEl = document.getElementById('status');
+        const speedInput = document.getElementById('speed');
+        const speedValEl = document.getElementById('speed-val');
+        const speedBox = document.getElementById('speed-box');
+        const manualControls = document.getElementById('manual-controls');
+        const modeBotBtn = document.getElementById('mode-bot');
+        const modeHumanBtn = document.getElementById('mode-human');
+
+        let mode = 'bot'; // 'bot' | 'human'
+        let model = null;
+        const runRef = { id: 0 };
+
+        speedInput.addEventListener('input', () => {
+            speedValEl.textContent = `${speedInput.value} мс / кадр`;
+        });
+
+        function drawBlock(x, y, colorIdx, ghost = false) {
+            if (ghost) {
+                ctx.strokeStyle = PALETTE[colorIdx];
+                ctx.lineWidth = 1.5;
+                ctx.strokeRect(x * CELL + 3, y * CELL + 3, CELL - 6, CELL - 6);
+                return;
+            }
+            ctx.fillStyle = PALETTE[colorIdx];
+            ctx.fillRect(x * CELL + 1, y * CELL + 1, CELL - 2, CELL - 2);
+            ctx.fillStyle = 'rgba(255,255,255,0.22)';
+            ctx.fillRect(x * CELL + 1, y * CELL + 1, CELL - 2, 4);
+        }
+
+        function renderBoard(env, activeShape = null, curX = 0, curY = 0, curColor = 1, showGhost = false) {
+            ctx.fillStyle = '#0d0f17';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            ctx.strokeStyle = '#181c29';
+            ctx.lineWidth = 1;
+            for (let x = 0; x <= env.W; x++) {
+                ctx.beginPath(); ctx.moveTo(x * CELL, 0); ctx.lineTo(x * CELL, canvas.height); ctx.stroke();
+            }
+            for (let y = 0; y <= env.H; y++) {
+                ctx.beginPath(); ctx.moveTo(0, y * CELL); ctx.lineTo(canvas.width, y * CELL); ctx.stroke();
+            }
+
+            for (let y = 0; y < env.H; y++) {
+                for (let x = 0; x < env.W; x++) {
+                    if (env.board[y][x]) drawBlock(x, y, env.board[y][x]);
+                }
+            }
+
+            if (activeShape) {
+                if (showGhost) {
+                    let ghostY = curY;
+                    while (!env._collide(env.board, activeShape, curX, ghostY + 1)) ghostY++;
+                    for (let dy = 0; dy < activeShape.length; dy++) {
+                        for (let dx = 0; dx < activeShape[0].length; dx++) {
+                            if (activeShape[dy][dx] && ghostY + dy >= 0) {
+                                drawBlock(curX + dx, ghostY + dy, curColor, true);
+                            }
+                        }
+                    }
+                }
+
+                for (let dy = 0; dy < activeShape.length; dy++) {
+                    for (let dx = 0; dx < activeShape[0].length; dx++) {
+                        if (activeShape[dy][dx] && curY + dy >= 0) {
+                            drawBlock(curX + dx, curY + dy, curColor, false);
+                        }
+                    }
+                }
+            }
+        }
+
+        const sleep = () => new Promise(r => setTimeout(r, Number(speedInput.value)));
+
+        // --- ЛОГИКА БОТА ---
+        async function animateBotDrop(env, chosenState, runId) {
+            let shape = env.cur.shape.map(r => r.slice());
+            let x = (env.W >> 1) - (shape[0].length >> 1);
+            let y = 0;
+            const color = COLOR_MAP[env.cur.name] || 1;
+
+            for (let r = 0; r < chosenState.rot; r++) {
+                if (runId !== runRef.id) return;
+                shape = env._rotate(shape);
+                renderBoard(env, shape, x, y, color);
+                await sleep();
+            }
+            while (x !== chosenState.x) {
+                if (runId !== runRef.id) return;
+                x += x < chosenState.x ? 1 : -1;
+                renderBoard(env, shape, x, y, color);
+                await sleep();
+            }
+            while (!env._collide(env.board, shape, x, y + 1)) {
+                if (runId !== runRef.id) return;
+                y++;
+                renderBoard(env, shape, x, y, color);
+                await sleep();
+            }
+        }
+
+        async function runBotGame(myRun) {
+            const env = new TetrisEnv({ maxPieces: 10000 });
+            let nextStates = env.reset();
+            let done = false;
+            let score = 0;
+
+            updateStats(0, 0, 0);
+            statusEl.textContent = 'Бот играет...';
+            statusEl.style.color = '#4ade80';
+
+            while (!done && nextStates.length > 0 && myRun === runRef.id) {
+                const scores = tf.tidy(() => {
+                    const feats = tf.tensor2d(nextStates.map(s => s.features), [nextStates.length, 4]);
+                    return model.predict(feats).dataSync();
+                });
+
+                let bestIdx = 0;
+                for (let i = 1; i < scores.length; i++) {
+                    if (scores[i] > scores[bestIdx]) bestIdx = i;
+                }
+
+                const chosen = nextStates[bestIdx];
+                await animateBotDrop(env, chosen, myRun);
+                if (myRun !== runRef.id) return;
+
+                const prevLines = env.linesCleared;
+                const res = env.step(chosen);
+                score += LINE_POINTS[env.linesCleared - prevLines] || 0;
+                updateStats(env.linesCleared, score, env.piecesPlaced);
+
+                nextStates = res.nextStates;
+                done = res.done;
+            }
+            if (myRun === runRef.id) {
+                renderBoard(env);
+                statusEl.textContent = 'Игра окончена!';
+                statusEl.style.color = '#f87171';
+            }
+        }
+        // --- ЛОГИКА РУЧНОЙ ИГРЫ ---
+        let humanState = null;
+        function startHumanGame(myRun) {
+            const env = new TetrisEnv({ maxPieces: 100000 });
+            env.reset();
+            updateStats(0, 0, 0);
+            statusEl.textContent = 'Ваш ход!';
+            statusEl.style.color = '#38bdf8';
+            humanState = {
+                env,
+                shape: env.cur.shape.map(r => r.slice()),
+                x: (env.W >> 1) - (env.cur.shape[0].length >> 1),
+                y: 0,
+                color: COLOR_MAP[env.cur.name] || 1,
+                score: 0,
+                over: false
+            };
+            renderBoard(env, humanState.shape, humanState.x, humanState.y, humanState.color, true);
+            const timer = setInterval(() => {
+                if (myRun !== runRef.id || !humanState || humanState.over) {
+                    clearInterval(timer);
+                    return;
+                }
+                humanAction('down');
+            }, 450);
+        }
+        function lockHumanPiece() {
+            const s = humanState;
+            const { env, shape, x, y, color } = s;
+            for (let dy = 0; dy < shape.length; dy++) {
+                for (let dx = 0; dx < shape[0].length; dx++) {
+                    if (shape[dy][dx] && y + dy >= 0) {
+                        env.board[y + dy][x + dx] = color;
+                    }
+                }
+            }
+            const kept = env.board.filter(row => row.some(v => v === 0));
+            const cleared = env.H - kept.length;
+            if (cleared > 0) {
+                const pad = Array.from({ length: cleared }, () => Array(env.W).fill(0));
+                env.board = pad.concat(kept);
+                env.linesCleared += cleared;
+                s.score += LINE_POINTS[cleared] || 0;
+            }
+            env.piecesPlaced++;
+            updateStats(env.linesCleared, s.score, env.piecesPlaced);
+            env.cur = env._randomPiece();
+            s.shape = env.cur.shape.map(r => r.slice());
+            s.x = (env.W >> 1) - (s.shape[0].length >> 1);
+            s.y = 0;
+            s.color = COLOR_MAP[env.cur.name] || 1;
+            if (env._collide(env.board, s.shape, s.x, s.y)) {
+                s.over = true;
+                renderBoard(env);
+                statusEl.textContent = 'Игра окончена!';
+                statusEl.style.color = '#f87171';
+            }
+        }
+        function humanAction(type) {
+            if (mode !== 'human' || !humanState || humanState.over) return;
+            const s = humanState;
+            const { env } = s;
+            if (type === 'left') {
+                if (!env._collide(env.board, s.shape, s.x - 1, s.y)) s.x--;
+            } else if (type === 'right') {
+                if (!env._collide(env.board, s.shape, s.x + 1, s.y)) s.x++;
+            } else if (type === 'rotate') {
+                const rotated = env._rotate(s.shape);
+                if (!env._collide(env.board, rotated, s.x, s.y)) s.shape = rotated;
+            } else if (type === 'down') {
+                if (!env._collide(env.board, s.shape, s.x, s.y + 1)) {
+                    s.y++;
+                } else {
+                    lockHumanPiece();
+                }
+            } else if (type === 'drop') {
+                while (!env._collide(env.board, s.shape, s.x, s.y + 1)) s.y++;
+                lockHumanPiece();
+            }
+            if (!s.over) {
+                renderBoard(env, s.shape, s.x, s.y, s.color, true);
+            }
+        }
+        function updateStats(lines, score, pieces) {
+            linesEl.textContent = lines;
+            scoreEl.textContent = score;
+            piecesEl.textContent = pieces;
+        }
+        function startCurrentMode() {
+            const myRun = ++runRef.id;
+            if (mode === 'bot') {
+                speedBox.style.display = 'flex';
+                manualControls.style.display = 'none';
+                runBotGame(myRun);
+            } else {
+                speedBox.style.display = 'none';
+                manualControls.style.display = 'block';
+                startHumanGame(myRun);
+            }
+        }
+        // Кнопки переключения режимов и управления
+        modeBotBtn.addEventListener('click', () => {
+            if (mode === 'bot') return;
+            mode = 'bot';
+            modeBotBtn.classList.add('active');
+            modeHumanBtn.classList.remove('active');
+            startCurrentMode();
+        });
+        modeHumanBtn.addEventListener('click', () => {
+            if (mode === 'human') return;
+            mode = 'human';
+            modeHumanBtn.classList.add('active');
+            modeBotBtn.classList.remove('active');
+            startCurrentMode();
+        });
+        document.getElementById('btn-left').addEventListener('click', () => humanAction('left'));
+        document.getElementById('btn-right').addEventListener('click', () => humanAction('right'));
+        document.getElementById('btn-rotate').addEventListener('click', () => humanAction('rotate'));
+        document.getElementById('btn-down').addEventListener('click', () => humanAction('down'));
+        document.getElementById('btn-drop').addEventListener('click', () => humanAction('drop'));
+        document.getElementById('restart-btn').addEventListener('click', startCurrentMode);
+        window.addEventListener('keydown', (e) => {
+            if (mode !== 'human') return;
+            if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space'].includes(e.code)) {
+                e.preventDefault();
+            }
+            if (e.code === 'ArrowLeft') humanAction('left');
+            if (e.code === 'ArrowRight') humanAction('right');
+            if (e.code === 'ArrowUp') humanAction('rotate');
+            if (e.code === 'ArrowDown') humanAction('down');
+            if (e.code === 'Space') humanAction('drop');
+        });
+        (async () => {
+            model = await tf.loadLayersModel('./model/model.json');
+            startCurrentMode();
+        })();
+    </script>
+
+
+</body>
+</html>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <!-- <!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <title>Tetris RL — Игра нейросети</title>
+  <script src="https://jsdelivr.net"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js"></script>
+  <style>
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      background: #12141d;
+      color: #e2e8f0;
+      font-family: system-ui, -apple-system, sans-serif;
+    }
+    .app {
+      display: flex;
+      gap: 24px;
+      background: #1e2230;
+      padding: 24px;
+      border-radius: 16px;
+      box-shadow: 0 20px 40px rgba(0,0,0,0.4);
+    }
+    canvas {
+      background: #0d0f17;
+      border: 2px solid #334155;
+      border-radius: 8px;
+    }
+    .panel {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      min-width: 190px;
+    }
+    .card {
+      background: #151823;
+      padding: 14px;
+      border-radius: 10px;
+      border: 1px solid #2a3042;
+    }
+    .label { font-size: 12px; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.5px; }
+    .value { font-size: 28px; font-weight: 700; margin-top: 4px; color: #38bdf8; }
+    button {
+      padding: 12px;
+      border: none;
+      border-radius: 8px;
+      background: #3b82f6;
+      color: white;
+      font-weight: 600;
+      font-size: 15px;
+      cursor: pointer;
+    }
+    button:hover { background: #2563eb; }
+    .speed-row { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: #cbd5e1; }
+    input[type="range"] { width: 100%; accent-color: #38bdf8; }
+    .status { font-size: 13px; color: #4ade80; min-height: 18px; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <canvas id="board" width="300" height="600"></canvas>
+    <div class="panel">
+      <div class="card">
+        <div class="label">Собрано линий</div>
+        <div class="value" id="lines">0</div>
+      </div>
+      <div class="card">
+        <div class="label">Очки</div>
+        <div class="value" id="score" style="color: #fbbf24;">0</div>
+      </div>
+      <div class="card">
+        <div class="label">Фигур поставлено</div>
+        <div class="value" id="pieces" style="color: #a78bfa;">0</div>
+      </div>
+      <div class="card speed-row">
+        <label for="speed">Скорость анимации</label>
+        <input type="range" id="speed" min="1" max="150" value="35">
+        <span id="speed-val">35 мс / кадр</span>
+      </div>
+      <button id="restart-btn">Новая игра</button>
+      <div class="status" id="status">Загрузка модели...</div>
+    </div>
+  </div>
+
+  <script type="module">
+    import { TetrisEnv } from './env.js';
+
+    const canvas = document.getElementById('board');
+    const ctx = canvas.getContext('2d');
+    const CELL = 30;
+    const PALETTE = [
+      '#0d0f17', // 0: пусто
+      '#06b6d4', // 1: I (голубой)
+      '#eab308', // 2: O (жёлтый)
+      '#a855f7', // 3: T (фиолетовый)
+      '#22c55e', // 4: S (зелёный)
+      '#ef4444', // 5: Z (красный)
+      '#3b82f6', // 6: J (синий)
+      '#f97316'  // 7: L (оранжевый)
+    ];
+    const COLOR_MAP = { I:1, O:2, T:3, S:4, Z:5, J:6, L:7 };
+    const LINE_POINTS = { 0: 0, 1: 100, 2: 300, 3: 500, 4: 800 };
+
+    const linesEl = document.getElementById('lines');
+    const scoreEl = document.getElementById('score');
+    const piecesEl = document.getElementById('pieces');
+    const statusEl = document.getElementById('status');
+    const speedInput = document.getElementById('speed');
+    const speedValEl = document.getElementById('speed-val');
+
+    speedInput.addEventListener('input', () => {
+      speedValEl.textContent = `${speedInput.value} мс / кадр`;
+    });
+
+    function drawBlock(x, y, colorIdx) {
+      ctx.fillStyle = PALETTE[colorIdx];
+      ctx.fillRect(x * CELL + 1, y * CELL + 1, CELL - 2, CELL - 2);
+      ctx.fillStyle = 'rgba(255,255,255,0.2)';
+      ctx.fillRect(x * CELL + 1, y * CELL + 1, CELL - 2, 4);
+    }
+
+    function renderBoard(env, activeShape = null, curX = 0, curY = 0, curColor = 1) {
+      ctx.fillStyle = '#0d0f17';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      // Сетка
+      ctx.strokeStyle = '#181c29';
+      for (let x = 0; x <= env.W; x++) {
+        ctx.beginPath(); ctx.moveTo(x * CELL, 0); ctx.lineTo(x * CELL, canvas.height); ctx.stroke();
+      }
+      for (let y = 0; y <= env.H; y++) {
+        ctx.beginPath(); ctx.moveTo(0, y * CELL); ctx.lineTo(canvas.width, y * CELL); ctx.stroke();
+      }
+
+      // Уложенные блоки
+      for (let y = 0; y < env.H; y++) {
+        for (let x = 0; x < env.W; x++) {
+          if (env.board[y][x]) drawBlock(x, y, env.board[y][x]);
+        }
+      }
+
+      // Текущая падающая фигура
+      if (activeShape) {
+        for (let dy = 0; dy < activeShape.length; dy++) {
+          for (let dx = 0; dx < activeShape[0].length; dx++) {
+            if (activeShape[dy][dx] && curY + dy >= 0) {
+              drawBlock(curX + dx, curY + dy, curColor);
+            }
+          }
+        }
+      }
+    }
+
+    const sleep = () => new Promise(r => setTimeout(r, Number(speedInput.value)));
+
+    async function animateDrop(env, chosenState, runId, currentRunRef) {
+      let shape = env.cur.shape.map(r => r.slice());
+      let x = (env.W >> 1) - (shape[0].length >> 1);
+      let y = 0;
+      const color = COLOR_MAP[env.cur.name] || 1;
+
+      for (let r = 0; r < chosenState.rot; r++) {
+        if (runId !== currentRunRef.id) return;
+        shape = env._rotate(shape);
+        renderBoard(env, shape, x, y, color);
+        await sleep();
+      }
+
+      while (x !== chosenState.x) {
+        if (runId !== currentRunRef.id) return;
+        x += x < chosenState.x ? 1 : -1;
+        renderBoard(env, shape, x, y, color);
+        await sleep();
+      }
+
+      while (!env._collide(env.board, shape, x, y + 1)) {
+        if (runId !== currentRunRef.id) return;
+        y++;
+        renderBoard(env, shape, x, y, color);
+        await sleep();
+      }
+    }
+
+    let model;
+    const runRef = { id: 0 };
+
+    async function startGame() {
+      const myRun = ++runRef.id;
+      const env = new TetrisEnv({ maxPieces: 10000 });
+      let nextStates = env.reset();
+      let done = false;
+      let score = 0;
+
+      linesEl.textContent = '0';
+      scoreEl.textContent = '0';
+      piecesEl.textContent = '0';
+      statusEl.textContent = 'Идёт игра...';
+      statusEl.style.color = '#4ade80';
+
+      while (!done && nextStates.length > 0 && myRun === runRef.id) {
+        const scores = tf.tidy(() => {
+          const feats = tf.tensor2d(nextStates.map(s => s.features), [nextStates.length, 4]);
+          return model.predict(feats).dataSync();
+        });
+
+        let bestIdx = 0;
+        for (let i = 1; i < scores.length; i++) {
+          if (scores[i] > scores[bestIdx]) bestIdx = i;
+        }
+
+        const chosen = nextStates[bestIdx];
+        await animateDrop(env, chosen, myRun, runRef);
+        if (myRun !== runRef.id) return;
+
+        const prevLines = env.linesCleared;
+        const res = env.step(chosen);
+        const clearedNow = env.linesCleared - prevLines;
+        score += LINE_POINTS[clearedNow] || 0;
+
+        linesEl.textContent = env.linesCleared;
+        scoreEl.textContent = score;
+        piecesEl.textContent = env.piecesPlaced;
+
+        nextStates = res.nextStates;
+        done = res.done;
+      }
+
+      if (myRun === runRef.id) {
+        renderBoard(env);
+        statusEl.textContent = 'Игра окончена!';
+        statusEl.style.color = '#f87171';
+      }
+    }
+
+    document.getElementById('restart-btn').addEventListener('click', startGame);
+
+    (async () => {
+      model = await tf.loadLayersModel('./model/model.json');
+      startGame();
+    })();
+  </script>
+</body>
+</html> -->

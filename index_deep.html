@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="ru">
+  <!-- npx serve . -->
+<head>
+  <meta charset="utf-8">
+  <title>Tetris RL — Human vs Random</title>
+  <style>
+    body { background: #111; color: #eee; font-family: monospace; text-align: center; }
+    canvas { background: #000; border: 1px solid #333; margin: 10px; }
+    button { padding: 8px 16px; margin: 6px; cursor: pointer; }
+    .controls { margin-top: 10px; font-size: 14px; color: #888; }
+    kbd { background: #222; padding: 2px 6px; border-radius: 3px; border: 1px solid #444; }
+  </style>
+</head>
+<body>
+  <h2>Tetris RL</h2>
+  <div>
+    <button id="playTrained">🧠 Играет нейросеть</button>
+    <button id="playHuman">🎮 Играть самому</button>
+    <button id="playAI">🤖 Случайный агент</button>
+    <button id="stop">⏹ Стоп</button>
+  </div>
+  <canvas id="cv" width="220" height="440"></canvas>
+  <div id="stats"></div>
+  <div class="controls">
+    <kbd>←</kbd> <kbd>→</kbd> движение &nbsp;|&nbsp;
+    <kbd>↑</kbd> поворот &nbsp;|&nbsp;
+    <kbd>↓</kbd> ускорить &nbsp;|&nbsp;
+    <kbd>Space</kbd> hard drop
+  </div>
+
+<!-- в index.html, в блок кнопок -->
+
+
+<script type="module">
+  import * as tf from 'https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js';
+  import { TetrisEnv } from './env.js';
+  import { render } from './render.js';
+  import { NeuralAgent } from './agent.js';
+
+  const env = new TetrisEnv({ maxSteps: Infinity });
+  const cv = document.getElementById('cv');
+  const stats = document.getElementById('stats');
+  let timer = null;
+  let agent = null;
+  let running = false;
+
+  function draw() {
+    render(cv, env);
+    stats.textContent = `Lines: ${env.linesCleared}  Pieces: ${env.piecesPlaced}`;
+  }
+
+  async function autoLoop() {
+    if (!running) return;
+    if (!agent) return; // защита
+    const a = await agent.act(env.getObservation());
+    const { done } = env.step(a);
+    draw();
+    if (done) {
+      console.log(`Game over: ${env.linesCleared} lines`);
+      env.reset();
+    }
+    timer = setTimeout(autoLoop, 30); // ~33 FPS
+  }
+
+  document.getElementById('playTrained').onclick = async () => {
+    clearTimeout(timer);
+    running = false;
+
+    // Загружаем модель один раз
+    if (!agent) {
+      stats.textContent = 'Загружаю модель...';
+      try {
+        const model = await tf.loadLayersModel('./model/model.json');
+        model.compile({ loss: 'categoricalCrossentropy' }); // нужно для инференса? нет, но безвредно
+        agent = new NeuralAgent(tf, model);
+        console.log('Model loaded. Input shape:', model.inputs[0].shape);
+      } catch (e) {
+        stats.textContent = 'Ошибка загрузки модели: ' + e.message;
+        console.error(e);
+        return;
+      }
+    }
+
+    env.reset();
+    draw();
+    running = true;
+    autoLoop();
+  };
+
+  // в существующем коде: обработчики playHuman / playAI / stop — обнови
+  // чтобы они выставляли running = false
+</script>
+
+
+  <script type="module">
+    import { TetrisEnv } from './env.js';
+    import { render } from './render.js';
+
+    const env = new TetrisEnv({ maxSteps: Infinity });
+    const cv = document.getElementById('cv');
+    const stats = document.getElementById('stats');
+    let timer = null;
+    let humanMode = false;
+
+    function draw() {
+      render(cv, env);
+      stats.textContent = `Lines: ${env.linesCleared}  Pieces: ${env.piecesPlaced}`;
+    }
+
+    // Автоматический цикл для случайного агента
+    function autoLoop() {
+      const a = (Math.random() * env.actionSpace) | 0;
+      const { done } = env.step(a);
+      draw();
+      if (done) env.reset();
+      timer = setTimeout(autoLoop, 50);
+    }
+
+    // Управление с клавиатуры
+    function onKey(e) {
+      if (!humanMode || env.done) return;
+
+      let action = -1;
+      switch (e.key) {
+        case 'ArrowLeft':  action = 0; break;
+        case 'ArrowRight': action = 1; break;
+        case 'ArrowUp':    action = 2; break;
+        case 'ArrowDown':  action = 3; break;
+        case ' ':          action = 4; e.preventDefault(); break;
+        default: return;
+      }
+
+      e.preventDefault();
+      const { done } = env.step(action);
+      draw();
+      if (done) {
+        setTimeout(() => {
+          alert(`Игра окончена! Линий: ${env.linesCleared}`);
+          env.reset();
+          draw();
+        }, 50);
+      }
+    }
+
+    document.addEventListener('keydown', onKey);
+
+    document.getElementById('playHuman').onclick = () => {
+      clearTimeout(timer);
+      humanMode = true;
+      env.reset();
+      draw();
+      
+    };
+
+    document.getElementById('playAI').onclick = () => {
+      clearTimeout(timer);
+      humanMode = false;
+      env.reset();
+      draw();
+      autoLoop();
+    };
+
+    document.getElementById('stop').onclick = () => {
+      clearTimeout(timer);
+      humanMode = false;
+    };
+
+    // Первичная отрисовка
+    draw();
+  </script>
+</body>
+</html>
