@@ -17,6 +17,8 @@ npm run server
 ```bash
 npm run train_giga
 
+```
+
 ```bash
 npm run train
 ```
