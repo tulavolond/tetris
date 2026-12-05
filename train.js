@@ -28,9 +28,9 @@ async function saveModelToDisk(model, dirPath) {
   }));
 }
 
-async function train(episodes = 1000, gamma = 0.95) {
+async function train(episodes = 1200, gamma = 0.95) {
   const model = makeModel();
-  const env = new TetrisEnv({ maxPieces: 300 });
+  const env = new TetrisEnv({ maxPieces: 500 });
   const memory = [];
   const MAX_MEM = 10000;
   const BATCH_SIZE = 256;
@@ -104,6 +104,8 @@ async function train(episodes = 1000, gamma = 0.95) {
     if (!done && nextStates.length == 0) {
       console.log(`ep=${ep} eps=${epsilon.toFixed(2)} lines=${lastInfo.lines} pieces=${lastInfo.pieces}`);
     }
+
+    if (lastInfo.pieces == 500) break; 
 
   }
 
