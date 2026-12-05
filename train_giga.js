@@ -12,7 +12,6 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { TetrisEnv } from './env.js';
 
-try { require('@tensorflow/tfjs-node'); } catch { /* нет пакета — считаем на CPU */ }
 
 const NUM_FEATURES = 4;
 const LR = 1e-3;                 // Adam, с нормализованными признаками достаточно

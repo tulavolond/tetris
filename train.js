@@ -65,7 +65,8 @@ async function train(episodes = 1000, gamma = 0.95) {
         nextFeatures: res.nextStates ? res.nextStates.map(s => s.features) : [],
         done: res.done
       });
-      if (memory.length > MAX_MEM) memory.shift();
+      // if (memory.length > MAX_MEM) memory.shift();
+      if (memory.length > MAX_MEM) memory.splice(0, memory.length - MAX_MEM);
 
       nextStates = res.nextStates;
       done = res.done;
@@ -90,7 +91,8 @@ async function train(episodes = 1000, gamma = 0.95) {
 
       const xs = tf.tensor2d(batch.map(b => b.features), [BATCH_SIZE, NUM_FEATURES]);
       const ys = tf.tensor2d(targets, [BATCH_SIZE, 1]);
-      await model.fit(xs, ys, { epochs: 1, batchSize: 64, verbose: 0 });
+      // await model.fit(xs, ys, { epochs: 1, batchSize: 64, verbose: 0 });
+      await model.fit(xs, ys, { epochs: 1, batchSize: BATCH_SIZE, verbose: 0 });
       xs.dispose();
       ys.dispose();
     }

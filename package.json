@@ -1,0 +1,15 @@
+{
+    "name": "tetris-rl",
+    "version": "1.0.0",
+    "type": "module",
+    "scripts": {
+        "server": "node server.js",
+        "train": "node train.js"
+    },
+    "allowScripts": {
+        "@tensorflow/tfjs-node@4.22.0": true
+    },
+    "dependencies": {
+        "@tensorflow/tfjs": "^4.22.0"
+    }
+}

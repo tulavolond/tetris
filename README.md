@@ -10,18 +10,14 @@
 ```bash
 npm install
 ```
+Обучение модели
+```bash
+npm run train
+```
+
 Запуск игрового сервера
 ```bash
 npm run server
-```
-Обучение модели
-```bash
-npm run train_giga
-
-```
-Медленное обучение, надо править
-```bash
-npm run train
 ```
 Еще один спомоб запуска сервера
 ```bash
@@ -33,3 +29,7 @@ python -m server.http 8000
 ```
 
 # 1000 - обучение
+
+npm install --global windows-build-tools@4.0   # VS Build Tools + Python 2.7, от админа 
+npm install @tensorflow/tfjs-node-gpu@4
+npm install @tensorflow/tfjs-node@4
